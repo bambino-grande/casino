@@ -1,0 +1,26 @@
+{
+  "mappings": [
+    {
+      "priority": 1,
+      "request": {
+        "method": "POST",
+        "url": "/api/partner/payments",
+        "bodyPatterns": [{ "matchesJsonPath": "$[?(@.number == '4000000000000069')]" }]
+      },
+      "response": {
+        "status": 422,
+        "headers": { "Content-Type": "application/json" },
+        "body": "{\"id\":\"{{randomValue type='UUID'}}\",\"kind\":\"PAYMENT\",\"status\":\"DECLINED\",\"amountKopecks\":{{jsonPath request.body '$.amountKopecks'}},\"sourceAccountId\":null,\"destinationAccountId\":null,\"itemId\":null,\"errorCode\":\"INSUFFICIENT_FUNDS\",\"createdAt\":\"{{now}}\"}"
+      }
+    },
+    {
+      "priority": 5,
+      "request": { "method": "POST", "url": "/api/partner/payments" },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "body": "{\"id\":\"{{randomValue type='UUID'}}\",\"kind\":\"PAYMENT\",\"status\":\"SUCCEEDED\",\"amountKopecks\":{{jsonPath request.body '$.amountKopecks'}},\"sourceAccountId\":null,\"destinationAccountId\":\"22222222-2222-4222-8222-222222222222\",\"itemId\":null,\"errorCode\":null,\"createdAt\":\"{{now}}\"}"
+      }
+    }
+  ]
+}
