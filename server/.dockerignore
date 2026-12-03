@@ -1,9 +1,16 @@
 .gradle
 .kotlin
 **/build
+**/src/test
+**/src/integrationTest
+**/src/testFixtures
 .idea
 *.iml
 .env
 .env.example
-docker-compose.yml
+docker-compose*.yml
+docker
 prizes
+e2e-tests
+lab1-reference
+README.md

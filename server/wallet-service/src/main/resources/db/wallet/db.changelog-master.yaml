@@ -1,0 +1,9 @@
+databaseChangeLog:
+  - include:
+      file: db/wallet/changes/001-accounts.sql
+  - include:
+      file: db/wallet/changes/002-ledger.sql
+  - include:
+      file: db/wallet/changes/003-inbox.sql
+  - include:
+      file: db/wallet/changes/004-system-accounts.sql

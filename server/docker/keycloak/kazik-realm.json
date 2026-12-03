@@ -11,6 +11,17 @@
       }
     ]
   },
+  "groups": [
+    {
+      "name": "players",
+      "realmRoles": [
+        "USER"
+      ]
+    }
+  ],
+  "defaultGroups": [
+    "/players"
+  ],
   "clients": [
     {
       "clientId": "kazik-swagger",

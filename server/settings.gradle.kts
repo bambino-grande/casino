@@ -14,4 +14,14 @@ dependencyResolutionManagement {
 
 rootProject.name = "kazik-server"
 
-include(":kazik")
+listOf(
+    "common",
+    "contracts",
+    "identity-service",
+    "wallet-service",
+    "payments-service",
+    "games-service",
+    "rewards-service",
+    "e2e-tests",
+).filter { file(it).isDirectory }
+    .forEach { include(it) }

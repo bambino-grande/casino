@@ -1,9 +1,8 @@
-name: casino
+name: kazik
 
 services:
   kazik-db:
     image: postgres:18
-    container_name: kazik-db
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${KAZIK_DB}
@@ -13,17 +12,49 @@ services:
       - "${KAZIK_DB_PORT:-5544}:5432"
     volumes:
       - kazik_db_data:/var/lib/postgresql
+      - ./docker/postgres/init-databases.sh:/docker-entrypoint-initdb.d/10-init-databases.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${KAZIK_DB_USER} -d ${KAZIK_DB}"]
+      test: ["CMD-SHELL", "PGPASSWORD=$$POSTGRES_PASSWORD psql -h 127.0.0.1 -U $$POSTGRES_USER -d kazik_rewards -c 'SELECT 1' > /dev/null"]
       interval: 5s
       timeout: 3s
-      retries: 20
+      retries: 30
+    networks:
+      - kazik-network
+
+  kafka:
+    image: apache/kafka:4.1.0
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:${KAFKA_EXTERNAL_PORT:-9094}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports:
+      - "${KAFKA_EXTERNAL_PORT:-9094}:9094"
+    volumes:
+      - kazik_kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 15s
     networks:
       - kazik-network
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.3.2
-    container_name: kazik-keycloak
+    restart: unless-stopped
     command: ["start-dev", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN}
@@ -43,43 +74,207 @@ services:
     networks:
       - kazik-network
 
-  kazik-server:
+  identity-service:
     build:
       context: .
-      dockerfile: kazik/Dockerfile
-    container_name: kazik-server
+      dockerfile: identity-service/Dockerfile
+    image: kazik/identity-service:lab2
     restart: unless-stopped
+    stop_grace_period: 40s
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    environment:
+      KAZIK_DB_USER: ${KAZIK_DB_USER}
+      KAZIK_DB_PASSWORD: ${KAZIK_DB_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KEYCLOAK_ISSUER_URI: http://localhost:8080/realms/kazik
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/kazik/protocol/openid-connect/certs
+      KEYCLOAK_PUBLIC_URL: http://localhost:8080
+      SERVER_PORT: 8091
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KEYCLOAK_IDENTITY_CLIENT_SECRET: ${KEYCLOAK_IDENTITY_CLIENT_SECRET}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:$${SERVER_PORT:-8091}/actuator/health/readiness | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks:
+      - kazik-network
+
+  wallet-service:
+    build:
+      context: .
+      dockerfile: wallet-service/Dockerfile
+    image: kazik/wallet-service:lab2
+    restart: unless-stopped
+    stop_grace_period: 40s
     depends_on:
       kazik-db:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
       keycloak:
         condition: service_healthy
     environment:
-      KAZIK_DB_URL: jdbc:postgresql://kazik-db:5432/${KAZIK_DB}
       KAZIK_DB_USER: ${KAZIK_DB_USER}
       KAZIK_DB_PASSWORD: ${KAZIK_DB_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       KEYCLOAK_ISSUER_URI: http://localhost:8080/realms/kazik
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/kazik/protocol/openid-connect/certs
-      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
       KEYCLOAK_PUBLIC_URL: http://localhost:8080
-      KEYCLOAK_IDENTITY_CLIENT_SECRET: ${KEYCLOAK_IDENTITY_CLIENT_SECRET}
+      SERVER_PORT: 8092
+      WALLET_DB_URL: jdbc:postgresql://kazik-db:5432/kazik_wallet
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:$${SERVER_PORT:-8091}/actuator/health/readiness | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks:
+      - kazik-network
+
+  payments-service:
+    build:
+      context: .
+      dockerfile: payments-service/Dockerfile
+    image: kazik/payments-service:lab2
+    restart: unless-stopped
+    stop_grace_period: 40s
+    depends_on:
+      kazik-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    environment:
+      KAZIK_DB_USER: ${KAZIK_DB_USER}
+      KAZIK_DB_PASSWORD: ${KAZIK_DB_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KEYCLOAK_ISSUER_URI: http://localhost:8080/realms/kazik
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/kazik/protocol/openid-connect/certs
+      KEYCLOAK_PUBLIC_URL: http://localhost:8080
+      SERVER_PORT: 8093
+      PAYMENTS_DB_URL: jdbc:postgresql://kazik-db:5432/kazik_payments
       ZBANK_BASE_URL: ${ZBANK_BASE_URL}
       ZBANK_API_KEY: ${ZBANK_API_KEY}
       ZBANK_ACCOUNT_ID: ${ZBANK_ACCOUNT_ID}
       SBP_PHONE: ${SBP_PHONE}
       SBP_BANK: ${SBP_BANK}
       SBP_RECIPIENT: ${SBP_RECIPIENT}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:$${SERVER_PORT:-8091}/actuator/health/readiness | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks:
+      - kazik-network
+
+  games-service:
+    build:
+      context: .
+      dockerfile: games-service/Dockerfile
+    image: kazik/games-service:lab2
+    restart: unless-stopped
+    stop_grace_period: 40s
+    depends_on:
+      kazik-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      wallet-service:
+        condition: service_healthy
+      rewards-service:
+        condition: service_healthy
+    environment:
+      KAZIK_DB_USER: ${KAZIK_DB_USER}
+      KAZIK_DB_PASSWORD: ${KAZIK_DB_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KEYCLOAK_ISSUER_URI: http://localhost:8080/realms/kazik
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/kazik/protocol/openid-connect/certs
+      KEYCLOAK_PUBLIC_URL: http://localhost:8080
+      SERVER_PORT: 8094
+      GAMES_DB_URL: jdbc:postgresql://kazik-db:5432/kazik_games
+      WALLET_GRPC_TARGET: wallet-service:9192
+      REWARDS_GRPC_TARGET: rewards-service:9195
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:$${SERVER_PORT:-8091}/actuator/health/readiness | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks:
+      - kazik-network
+
+  rewards-service:
+    build:
+      context: .
+      dockerfile: rewards-service/Dockerfile
+    image: kazik/rewards-service:lab2
+    restart: unless-stopped
+    stop_grace_period: 40s
+    depends_on:
+      kazik-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    environment:
+      KAZIK_DB_USER: ${KAZIK_DB_USER}
+      KAZIK_DB_PASSWORD: ${KAZIK_DB_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KEYCLOAK_ISSUER_URI: http://localhost:8080/realms/kazik
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/kazik/protocol/openid-connect/certs
+      KEYCLOAK_PUBLIC_URL: http://localhost:8080
+      SERVER_PORT: 8095
+      REWARDS_DB_URL: jdbc:postgresql://kazik-db:5432/kazik_rewards
       KAZIK_PRIZES_DIR: /data/prizes
     volumes:
       - ./prizes:/data/prizes:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:$${SERVER_PORT:-8091}/actuator/health/readiness | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks:
+      - kazik-network
+
+  gateway:
+    image: nginx:1.29-alpine
+    restart: unless-stopped
+    depends_on:
+      identity-service:
+        condition: service_healthy
+      wallet-service:
+        condition: service_healthy
+      payments-service:
+        condition: service_healthy
+      games-service:
+        condition: service_healthy
+      rewards-service:
+        condition: service_healthy
     ports:
       - "8081:8081"
+    volumes:
+      - ./docker/gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/health | grep -q ok"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
     networks:
       - kazik-network
 
 volumes:
   kazik_db_data:
+  kazik_kafka_data:
 
 networks:
   kazik-network:
-    driver: bridge

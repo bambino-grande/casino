@@ -1,0 +1,7 @@
+databaseChangeLog:
+  - include:
+      file: db/payments/changes/001-payments.sql
+  - include:
+      file: db/payments/changes/002-donations.sql
+  - include:
+      file: db/payments/changes/003-outbox.sql
