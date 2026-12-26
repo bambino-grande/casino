@@ -1,0 +1,17 @@
+services:
+  zbank-stub:
+    image: wiremock/wiremock:3.13.2
+    command: ["--global-response-templating", "--disable-banner"]
+    volumes:
+      - ./docker/zbank-stub/mappings:/home/wiremock/mappings:ro
+    networks:
+      - kazik-network
+
+  payments-service:
+    depends_on:
+      zbank-stub:
+        condition: service_started
+    environment:
+      ZBANK_BASE_URL: http://zbank-stub:8080
+      ZBANK_API_KEY: e2e-api-key
+      ZBANK_ACCOUNT_ID: 22222222-2222-4222-8222-222222222222

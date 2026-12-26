@@ -1,5 +1,6 @@
 {
   "realm": "kazik",
+  "sslRequired": "none",
   "enabled": true,
   "roles": {
     "realm": [
@@ -11,6 +12,17 @@
       }
     ]
   },
+  "groups": [
+    {
+      "name": "players",
+      "realmRoles": [
+        "USER"
+      ]
+    }
+  ],
+  "defaultGroups": [
+    "/players"
+  ],
   "clients": [
     {
       "clientId": "kazik-swagger",

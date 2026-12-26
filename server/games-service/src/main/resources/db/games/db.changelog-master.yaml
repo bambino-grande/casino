@@ -1,0 +1,9 @@
+databaseChangeLog:
+  - include:
+      file: db/games/changes/001-jackpot.sql
+  - include:
+      file: db/games/changes/002-rounds.sql
+  - include:
+      file: db/games/changes/003-outbox.sql
+  - include:
+      file: db/games/changes/004-jackpot-seed.sql
