@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package kazik.wallet.v1;
+
+option java_multiple_files = true;
+option java_package = "ru.pogosian.kazik.contracts.wallet.v1";
+
+service Wallet {
+  rpc DebitBet(DebitBetRequest) returns (DebitBetResponse);
+  rpc CreditWin(CreditWinRequest) returns (BalanceResponse);
+  rpc GetBalance(GetBalanceRequest) returns (BalanceResponse);
+}
+
+message DebitBetRequest {
+  string user_id = 1;
+  int64 amount_minor = 2;
+  string reference = 3;
+}
+
+message DebitBetResponse {
+  oneof outcome {
+    int64 balance_minor = 1;
+    BetRejection rejected = 2;
+  }
+}
+
+enum BetRejection {
+  BET_REJECTION_UNSPECIFIED = 0;
+  BET_REJECTION_INSUFFICIENT_FUNDS = 1;
+}
+
+message CreditWinRequest {
+  string user_id = 1;
+  int64 amount_minor = 2;
+  string reference = 3;
+}
+
+message GetBalanceRequest {
+  string user_id = 1;
+}
+
+message BalanceResponse {
+  int64 balance_minor = 1;
+}

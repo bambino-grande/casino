@@ -1,0 +1,61 @@
+services:
+  kazik-db:
+    mem_limit: 256m
+    oom_score_adj: 500
+    cpu_shares: 512
+
+  kafka:
+    mem_limit: 640m
+    oom_score_adj: 500
+    cpu_shares: 512
+    environment:
+      KAFKA_HEAP_OPTS: -Xms128m -Xmx256m
+    healthcheck:
+      test: nc -z 127.0.0.1 9092
+
+  keycloak:
+    mem_limit: 768m
+    oom_score_adj: 500
+    cpu_shares: 512
+    environment:
+      JAVA_OPTS_KC_HEAP: -Xms128m -Xmx320m
+
+  identity-service:
+    mem_limit: 512m
+    oom_score_adj: 500
+    cpu_shares: 512
+    environment:
+      JAVA_TOOL_OPTIONS: -Xms64m -Xmx160m -XX:MaxMetaspaceSize=192m -XX:ReservedCodeCacheSize=48m -Xss512k -XX:+UseSerialGC -XX:TieredStopAtLevel=1
+
+  wallet-service:
+    mem_limit: 512m
+    oom_score_adj: 500
+    cpu_shares: 512
+    environment:
+      JAVA_TOOL_OPTIONS: -Xms64m -Xmx160m -XX:MaxMetaspaceSize=192m -XX:ReservedCodeCacheSize=48m -Xss512k -XX:+UseSerialGC -XX:TieredStopAtLevel=1
+
+  payments-service:
+    mem_limit: 512m
+    oom_score_adj: 500
+    cpu_shares: 512
+    environment:
+      JAVA_TOOL_OPTIONS: -Xms64m -Xmx160m -XX:MaxMetaspaceSize=192m -XX:ReservedCodeCacheSize=48m -Xss512k -XX:+UseSerialGC -XX:TieredStopAtLevel=1
+
+  games-service:
+    mem_limit: 512m
+    oom_score_adj: 500
+    cpu_shares: 512
+    environment:
+      JAVA_TOOL_OPTIONS: -Xms64m -Xmx160m -XX:MaxMetaspaceSize=192m -XX:ReservedCodeCacheSize=48m -Xss512k -XX:+UseSerialGC -XX:TieredStopAtLevel=1
+
+  rewards-service:
+    mem_limit: 512m
+    oom_score_adj: 500
+    cpu_shares: 512
+    environment:
+      JAVA_TOOL_OPTIONS: -Xms64m -Xmx160m -XX:MaxMetaspaceSize=192m -XX:ReservedCodeCacheSize=48m -Xss512k -XX:+UseSerialGC -XX:TieredStopAtLevel=1
+
+  gateway:
+    mem_limit: 64m
+    oom_score_adj: 500
+    cpu_shares: 512
